@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Messy Web — Overload</title>
+<style>
+html,body {
+  height:100%; margin:0; overflow:hidden;
+  background:#fff; font-family:Inter,Arial,Helvetica,sans-serif;
+}
+
+/* 전체를 덮는 캔버스 */
+#canvas {position:fixed; inset:0; pointer-events:none; z-index:30;}
+#photoWrap {
+  position:fixed; inset:0;
+  display:flex; align-items:center; justify-content:center;
+  z-index:40; overflow:hidden;
+}
+
+/* 🔥 1920x1080 기준 거의 꽉 차게 변경 */
+#mainImg {
+  width:100%;
+  height:100%;
+  object-fit:cover;
+  border-radius:0;
+  box-shadow:0 0 120px rgba(0,0,0,0.6);
+  cursor:pointer;
+  transition:transform 400ms ease, filter 400ms ease;
+  will-change:transform,filter;
+}
+
+body.active {background:#000;}
+
+.garble { position:fixed; inset:0; z-index:60; font-size:12px; line-height:1; display:flex; flex-wrap:wrap; align-content:flex-start; pointer-events:none; }
+.piece { position:fixed; will-change:transform,opacity,filter; mix-blend-mode:screen; pointer-events:none; z-index:50; }
+
+#wakeBtn {
+  position:fixed; left:50%; top:50%;
+  transform:translate(-50%,-50%);
+  z-index:80; padding:10px 18px;
+  border-radius:12px;
+  border:1px solid rgba(0,0,0,0.2);
+  background:rgba(255,255,255,0.9);
+  font-size:14px; cursor:pointer;
+  display:none;
+}
+
+#redOverlay, #glitchOverlay, #blackFade, #endImage {
+  position:fixed; inset:0; pointer-events:none; opacity:0; transition:opacity 1.5s ease;
+}
+#redOverlay { mix-blend-mode:color-burn; z-index:90; }
+#glitchOverlay {
+  z-index:95;
+  background:repeating-linear-gradient(0deg, rgba(255,255,255,0.02) 0, rgba(255,255,255,0.02) 1px, rgba(0,0,0,0.02) 2px);
+  mix-blend-mode:overlay;
+}
+#blackFade { background:black; z-index:200; pointer-events:none; }
+#endImage { z-index:210; background-size:cover; background-position:center; filter:blur(8px) brightness(0.6); }
+#endText {
+  position:fixed; bottom:8%; width:100%;
+  text-align:center; font-size:18px; color:white;
+  opacity:0; z-index:220; transition:opacity 1.5s ease; pointer-events:none;
+}
+
+/* 🔙 Back 버튼 살짝 커지고 안정적인 위치 */
+#backBtn {
+  position:fixed; left:20px; top:20px;
+  z-index:300; pointer-events:auto;
+  background:rgba(255,255,255,0.95);
+  border-radius:8px; padding:8px 12px;
+  font-size:15px; cursor:pointer;
+  box-shadow:0 6px 14px rgba(0,0,0,0.15);
+}
+</style>
+</head>
+<body>
+
+<!-- 🔙 뒤로가기 버튼 -->
+<button id="backBtn" title="Go back">◀ Back</button>
+
+<div id="photoWrap">
+  <img id="mainImg" src="https://i.imgur.com/cK3cRmx.jpeg" alt="main">
+</div>
+
+<div id="canvas"></div>
+<div class="garble" id="garble"></div>
+<button id="wakeBtn">Wake up</button>
+<div id="redOverlay"></div>
+<div id="glitchOverlay"></div>
+<div id="blackFade"></div>
+<div id="endImage"></div>
+<div id="endText">You could not wake up. Please press the back button.</div>
+
+<script>
+const canvas = document.getElementById('canvas');
+const garble = document.getElementById('garble');
+const mainImg = document.getElementById('mainImg');
+const wakeBtn = document.getElementById('wakeBtn');
+const redOverlay = document.getElementById('redOverlay');
+const glitchOverlay = document.getElementById('glitchOverlay');
+const backBtn = document.getElementById('backBtn');
+const blackFade = document.getElementById('blackFade');
+const endImage = document.getElementById('endImage');
+const endText = document.getElementById('endText');
+let activated = false;
+let allowSpawn = false;
+let wakeCount = 0;
+
+function rand(min,max){return Math.random()*(max-min)+min;}
+function pick(a){return a[Math.floor(Math.random()*a.length)];}
+const gibberishChars = '!@#$%^&*()_+=-[]{}|;:<>,.?/~0123456789';
+function randomGibberish(len){ return Array.from({length:len},()=>pick(gibberishChars)).join(''); }
+
+mainImg.addEventListener('click', ()=>{
+  if(activated) return;
+  activateSequence();
+});
+
+function activateSequence(){
+  activated = true;
+  mainImg.animate([
+    {transform:'scale(1.05)', filter:'blur(0px)'},
+    {transform:'scale(1.2) rotate(2deg)', filter:'blur(2px) saturate(1.6)'},
+    {transform:'scale(1.35) rotate(-2deg)', filter:'blur(6px) saturate(2.2)'}
+  ],{duration:2500, fill:'forwards', easing:'cubic-bezier(.2,1,.3,1.5)'});
+  document.body.classList.add('active');
+  setTimeout(()=>{
+    startMessyEffect();
+    setTimeout(()=>{ wakeBtn.style.display='block'; }, 6000);
+  }, 1400);
+}
+
+function makeWeirdImage(w=250,h=180){
+  const c=document.createElement('canvas');
+  c.width=w; c.height=h;
+  const ctx=c.getContext('2d');
+  ctx.fillStyle = `hsl(${Math.floor(rand(0,360))},${Math.floor(rand(40,100))}%,${Math.floor(rand(20,70))}%)`;
+  ctx.fillRect(0,0,w,h);
+  for(let i=0;i<8;i++){
+    ctx.globalAlpha=rand(0.1,0.6);
+    ctx.fillStyle = `hsl(${Math.floor(rand(0,360))},${Math.floor(rand(40,100))}%,${Math.floor(rand(40,80))}%)`;
+    ctx.fillRect(rand(0,w),rand(0,h),rand(10,w/2),rand(10,h/2));
+  }
+  return c.toDataURL('image/png');
+}
+
+function spawnImagePiece(x,y){
+  const el=document.createElement('img');
+  el.className='piece';
+  const w=rand(60,320),h=rand(60,320);
+  el.src=makeWeirdImage(w,h);
+  el.style.left=(x-w/2)+'px';
+  el.style.top=(y-h/2)+'px';
+  el.style.width=w+'px';
+  el.style.height=h+'px';
+  el.style.filter=`blur(${rand(2,8)}px) saturate(${rand(1,3)}) hue-rotate(${rand(-180,180)}deg)`;
+  el.style.opacity=rand(0.3,0.9);
+  el.style.transform=`rotate(${rand(-30,30)}deg) scale(${rand(0.6,1.6)})`;
+  canvas.appendChild(el);
+  setTimeout(()=>{
+    el.style.transition=`transform ${rand(1000,4000)}ms ease-out, opacity ${rand(1000,4000)}ms`;
+    el.style.opacity=0;
+    el.style.transform+=` translate(${rand(-400,400)}px,${rand(-400,400)}px) rotate(${rand(-360,360)}deg)`;
+  },rand(100,500));
+  setTimeout(()=>el.remove(),7000);
+}
+
+function spawnText(){
+  const span=document.createElement('span');
+  span.textContent=randomGibberish(Math.floor(rand(3,8)));
+  span.style.color='white';
+  span.style.fontSize=Math.floor(rand(10,22))+'px';
+  span.style.position='fixed';
+  span.style.left=rand(0,100)+'vw';
+  span.style.top=rand(0,100)+'vh';
+  span.style.opacity=rand(0.4,1);
+  span.style.transform=`rotate(${rand(-45,45)}deg)`;
+  span.style.filter=`blur(${rand(0,3)}px)`;
+  garble.appendChild(span);
+  setTimeout(()=>{
+    span.style.transition=`opacity ${rand(800,2500)}ms ease`;
+    span.style.opacity=0;
+  },rand(200,1000));
+  setTimeout(()=>span.remove(),4000);
+}
+
+function startMessyEffect(){
+  allowSpawn=true;
+  setInterval(()=>{
+    if(!activated) return;
+    mainImg.style.transform=`scale(${rand(1.3,1.5)}) rotate(${rand(-3,3)}deg)`;
+    mainImg.style.filter=`blur(${rand(2,8)}px) saturate(${rand(1.5,3)}) contrast(${rand(0.8,1.5)}) brightness(${rand(0.7,1.2)})`;
+  },150);
+}
+
+window.addEventListener('pointermove',e=>{
+  if(!allowSpawn) return;
+  for(let i=0;i<Math.floor(rand(3,10));i++) spawnImagePiece(e.clientX+rand(-100,100), e.clientY+rand(-100,100));
+  for(let i=0;i<Math.floor(rand(2,6));i++) spawnText();
+});
+
+wakeBtn.addEventListener('click',()=>{
+  wakeCount++;
+  if (wakeCount >= 4) {
+    blackFade.style.opacity = 1;
+    allowSpawn = false;
+    setTimeout(()=>{
+      endImage.style.backgroundImage = "url('https://i.imgur.com/62w4Vx6.jpeg')";
+      endImage.style.opacity = 1;
+      setTimeout(()=>{ endText.style.opacity = 1; },1500);
+    },1800);
+    return;
+  }
+  const intensity = Math.min(wakeCount, 4);
+  const redAlpha = 0.3 + intensity * 0.1;
+  redOverlay.style.background=`linear-gradient(rgba(180,0,0,${redAlpha}),rgba(100,0,0,${redAlpha}))`;
+  redOverlay.style.opacity=1;
+  glitchOverlay.style.opacity=1;
+  glitchOverlay.animate([
+    {opacity:1, transform:'translateY(0)'},
+    {opacity:0.3, transform:'translateY(-5px) skewX(10deg)'},
+    {opacity:1, transform:'translateY(3px) skewX(-10deg)'},
+    {opacity:0}
+  ],{duration:600 + intensity*300, iterations:2 + intensity});
+  let shakes=0;
+  const shakeInterval=setInterval(()=>{
+    mainImg.style.transform=`translate(${rand(-15*intensity,15*intensity)}px,${rand(-15*intensity,15*intensity)}px) rotate(${rand(-3*intensity,3*intensity)}deg) scale(${rand(1.3,1.5)})`;
+    mainImg.style.filter=`blur(${rand(3,10)}px) contrast(${1+intensity*0.3}) saturate(${2+intensity*0.5})`;
+    shakes++;
+    if(shakes>25+intensity*10) clearInterval(shakeInterval);
+  },Math.max(20,100 - intensity*10));
+  for(let i=0;i<intensity*80;i++) spawnImagePiece(rand(0,innerWidth),rand(0,innerHeight));
+  for(let i=0;i<intensity*50;i++) spawnText();
+});
+
+/* ✅ 창 닫기 */
+backBtn.addEventListener('click', () => {
+  window.close();
+});
+</script>
+
+</body>
+</html>
+
+
